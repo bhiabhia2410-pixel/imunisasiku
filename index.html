@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ImunisasiKu - Puskesmas Digital</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/vue-router@4/dist/vue-router.global.js"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Quicksand', sans-serif; background-color: #f0fdf4; }
+        ::-webkit-scrollbar { width: 0px; background: transparent; }
+        .router-link-active { color: #16a34a; font-weight: 600; }
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+    </style>
+</head>
+<body class="text-gray-700 h-screen flex justify-center overflow-hidden">
+
+    <div id="app" class="w-full max-w-md h-full bg-white shadow-2xl flex flex-col relative sm:rounded-xl sm:h-[95vh] sm:my-auto overflow-hidden">
+        
+        <header class="bg-green-600 text-white p-4 shadow-md z-10">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="text-lg font-bold flex items-center gap-2">
+                        <i class="ph ph-baby text-2xl"></i> ImunisasiKu
+                    </h1>
+                    <p class="text-xs text-green-100">Jadwal Rutin Lengkap (Buku KIA)</p>
+                </div>
+                <button @click="requestNotification" class="bg-white/20 p-2 rounded-full hover:bg-white/30 transition">
+                    <i class="ph ph-bell-ringing text-xl"></i>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1 overflow-y-auto bg-gray-50 relative">
+            <router-view v-slot="{ Component }">
+                <transition name="fade" mode="out-in">
+                    <component :is="Component" />
+                </transition>
+            </router-view>
+        </main>
+
+        <nav class="bg-white border-t border-gray-200 flex justify-around items-center p-2 pb-4 shadow-md z-20">
+            <router-link to="/" class="flex flex-col items-center gap-1 p-2 text-gray-400 w-full text-center">
+                <i class="ph ph-house text-2xl"></i>
+                <span class="text-[10px]">Beranda</span>
+            </router-link>
+            <router-link to="/jadwal" class="flex flex-col items-center gap-1 p-2 text-gray-400 w-full text-center">
+                <i class="ph ph-calendar-check text-2xl"></i>
+                <span class="text-[10px]">Jadwal</span>
+            </router-link>
+            <router-link to="/profil" class="flex flex-col items-center gap-1 p-2 text-gray-400 w-full text-center">
+                <i class="ph ph-user-circle text-2xl"></i>
+                <span class="text-[10px]">Data Anak</span>
+            </router-link>
+        </nav>
+
+        <div v-if="toast.show" class="absolute top-4 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded-lg shadow-lg text-sm z-50">
+            {{ toast.message }}
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted, reactive } = Vue;
+        const { createRouter, createWebHashHistory } = VueRouter;
+
+        // --- DATA VAKSIN BUKU KIA 2024 ---
+        const vaccineDb = [
+            { id: 1, name: 'Hepatitis B (HB-0)', ageMonth: 0, description: 'Diberikan < 24 jam setelah lahir' },
+            { id: 2, name: 'BCG', ageMonth: 1, description: 'Mencegah Tuberkulosis (TBC)' },
+            { id: 3, name: 'Polio 1 (OPV)', ageMonth: 1, description: 'Polio tetes dosis ke-1' },
+            { id: 4, name: 'DPT-HB-Hib 1', ageMonth: 2, description: 'Pentabio dosis ke-1' },
+            { id: 5, name: 'Polio 2 (OPV)', ageMonth: 2, description: 'Polio tetes dosis ke-2' },
+            { id: 6, name: 'PCV 1', ageMonth: 2, description: 'Mencegah radang paru (Pneumokokus)' },
+            { id: 7, name: 'Rotavirus 1 (RV)', ageMonth: 2, description: 'Mencegah diare berat' },
+            { id: 8, name: 'DPT-HB-Hib 2', ageMonth: 3, description: 'Pentabio dosis ke-2' },
+            { id: 9, name: 'Polio 3 (OPV)', ageMonth: 3, description: 'Polio tetes dosis ke-3' },
+            { id: 10, name: 'PCV 2', ageMonth: 3, description: 'Pneumokokus dosis ke-2' },
+            { id: 11, name: 'Rotavirus 2 (RV)', ageMonth: 3, description: 'Mencegah diare berat' },
+            { id: 12, name: 'DPT-HB-Hib 3', ageMonth: 4, description: 'Pentabio dosis ke-3' },
+            { id: 13, name: 'Polio 4 (OPV)', ageMonth: 4, description: 'Polio tetes dosis ke-4' },
+            { id: 14, name: 'IPV 1 (Suntik)', ageMonth: 4, description: 'Polio suntik dosis ke-1' },
+            { id: 15, name: 'Rotavirus 3 (RV)', ageMonth: 4, description: 'Mencegah diare berat' },
+            { id: 16, name: 'Campak-Rubella (MR)', ageMonth: 9, description: 'Mencegah Campak & Rubella' },
+            { id: 17, name: 'IPV 2 (Suntik)', ageMonth: 9, description: 'Polio suntik dosis ke-2' },
+            { id: 18, name: 'PCV 3', ageMonth: 12, description: 'Booster Pneumokokus' },
+            { id: 19, name: 'DPT-HB-Hib Lanjutan', ageMonth: 18, description: 'Booster Pentabio' },
+            { id: 20, name: 'MR Lanjutan', ageMonth: 18, description: 'Booster Campak Rubella' },
+        ];
+
+        const useStore = () => {
+            const child = ref(JSON.parse(localStorage.getItem('childData')) || null);
+            const saveChild = (data) => {
+                child.value = data;
+                localStorage.setItem('childData', JSON.stringify(data));
+            };
+            const getVaccineStatus = () => JSON.parse(localStorage.getItem('vaccineStatus')) || [];
+            const toggleVaccine = (vaccineId) => {
+                let status = getVaccineStatus();
+                status = status.includes(vaccineId) ? status.filter(id => id !== vaccineId) : [...status, vaccineId];
+                localStorage.setItem('vaccineStatus', JSON.stringify(status));
+                return status;
+            };
+            return { child, saveChild, getVaccineStatus, toggleVaccine };
+        };
+
+        const HomeView = {
+            setup() {
+                const { child, getVaccineStatus } = useStore();
+                const completed = ref(getVaccineStatus());
+                const upcoming = computed(() => {
+                    if (!child.value) return [];
+                    const birth = new Date(child.value.birthDate);
+                    const today = new Date();
+                    const ageInMonths = (today.getFullYear() - birth.getFullYear()) * 12 + (today.getMonth() - birth.getMonth());
+                    return vaccineDb.filter(v => !completed.value.includes(v.id) && v.ageMonth >= ageInMonths - 1).slice(0, 3);
+                });
+                const calcDate = (m) => {
+                    if (!child.value) return '-';
+                    const d = new Date(child.value.birthDate); d.setMonth(d.getMonth() + m);
+                    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+                };
+                return { child, upcoming, calcDate };
+            },
+            template: `
+                <div class="p-4 space-y-4">
+                    <div class="bg-gradient-to-r from-green-500 to-green-600 rounded-xl p-5 text-white shadow-lg relative">
+                        <div v-if="child">
+                            <h2 class="text-lg font-semibold">Halo, {{ child.name }}!</h2>
+                            <p class="text-sm opacity-90 mt-1">Jangan lupa jadwal imunisasi rutin ya.</p>
+                        </div>
+                        <div v-else>
+                            <h2 class="text-lg font-semibold">Selamat Datang!</h2>
+                            <p class="text-sm opacity-90 mt-1">Lengkapi data profil untuk memantau jadwal anak.</p>
+                            <router-link to="/profil" class="mt-3 inline-block bg-white text-green-600 px-4 py-2 rounded-lg text-xs font-bold">Lengkapi Data</router-link>
+                        </div>
+                    </div>
+                    <div v-if="child">
+                        <h3 class="font-bold text-gray-800 text-sm mb-2 uppercase flex items-center gap-2"><i class="ph ph-clock text-green-600"></i> Jadwal Terdekat</h3>
+                        <div v-if="upcoming.length" class="space-y-3">
+                            <div v-for="v in upcoming" :key="v.id" class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm flex justify-between items-center">
+                                <div>
+                                    <h4 class="font-bold text-gray-700">{{ v.name }}</h4>
+                                    <p class="text-xs text-gray-500 mt-1">Target: {{ calcDate(v.ageMonth) }}</p>
+                                </div>
+                                <div class="bg-green-100 text-green-600 text-[10px] font-bold px-2 py-1 rounded-full">{{ v.ageMonth }} bln</div>
+                            </div>
+                        </div>
+                        <div v-else class="text-center py-8 bg-white rounded-xl border border-dashed border-gray-300">
+                             <p class="text-sm text-gray-400">Jadwal bulan ini sudah lengkap.</p>
+                        </div>
+                    </div>
+                </div>`
+        };
+
+        const ScheduleView = {
+            setup() {
+                const { child, getVaccineStatus, toggleVaccine } = useStore();
+                const completed = ref(getVaccineStatus());
+                const handleToggle = (id) => {
+                    if (!child.value) { alert("Isi data anak dulu di Profil!"); return; }
+                    completed.value = toggleVaccine(id);
+                };
+                const calcDate = (m) => {
+                    if (!child.value) return `Usia ${m} Bulan`;
+                    const d = new Date(child.value.birthDate); d.setMonth(d.getMonth() + m);
+                    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+                };
+                return { vaccineDb, completed, handleToggle, calcDate };
+            },
+            template: `
+                <div class="p-4 pb-20">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4">Jadwal Imunisasi Rutin</h2>
+                    <div class="space-y-3">
+                        <div v-for="v in vaccineDb" :key="v.id" class="bg-white rounded-xl p-4 shadow-sm border border-gray-100 transition-all" :class="{'border-l-4 border-l-green-500 bg-green-50/20': completed.includes(v.id)}">
+                            <div class="flex items-start justify-between">
+                                <div class="flex-1">
+                                    <span class="text-[10px] font-bold uppercase text-blue-500 bg-blue-50 px-2 py-0.5 rounded">{{ calcDate(v.ageMonth) }}</span>
+                                    <h3 class="font-bold text-gray-800 text-md mt-1">{{ v.name }}</h3>
+                                    <p class="text-[10px] text-gray-500 mt-1">{{ v.description }}</p>
+                                </div>
+                                <button @click="handleToggle(v.id)" class="w-8 h-8 rounded-full border-2 flex items-center justify-center" :class="completed.includes(v.id) ? 'bg-green-500 border-green-500 text-white' : 'border-gray-300 text-gray-300'">
+                                    <i class="ph ph-check font-bold" v-if="completed.includes(v.id)"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>`
+        };
+
+        const ProfileView = {
+            setup() {
+                const { child, saveChild } = useStore();
+                const form = reactive({ name: child.value?.name || '', birthDate: child.value?.birthDate || '', gender: child.value?.gender || 'L' });
+                const saveData = () => { saveChild({ ...form }); window.dispatchEvent(new CustomEvent('show-toast', { detail: 'Data Anak Berhasil Disimpan!' })); };
+                return { form, saveData };
+            },
+            template: `
+                <div class="p-4">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4">Profil Anak</h2>
+                    <div class="bg-white rounded-xl shadow-sm p-6 space-y-5 border">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-2 uppercase">Nama Lengkap</label>
+                            <input v-model="form.name" type="text" class="w-full bg-gray-50 border rounded-lg p-3 text-sm focus:border-green-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-2 uppercase">Tanggal Lahir</label>
+                            <input v-model="form.birthDate" type="date" class="w-full bg-gray-50 border rounded-lg p-3 text-sm focus:border-green-500 outline-none">
+                        </div>
+                        <button @click="saveData" class="w-full bg-green-600 text-white font-bold py-3 rounded-lg shadow-md active:scale-95 transition">Simpan Data</button>
+                    </div>
+                </div>`
+        };
+
+        const routes = [ { path: '/', component: HomeView }, { path: '/jadwal', component: ScheduleView }, { path: '/profil', component: ProfileView } ];
+        const router = createRouter({ history: createWebHashHistory(), routes });
+        const app = createApp({
+            setup() {
+                const toast = reactive({ show: false, message: '' });
+                onMounted(() => {
+                    window.addEventListener('show-toast', (e) => { toast.message = e.detail; toast.show = true; setTimeout(() => toast.show = false, 3000); });
+                });
+                return { toast };
+            }
+        });
+        app.use(router); app.mount('#app');
+    </script>
+</body>
+</html>
